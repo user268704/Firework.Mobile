@@ -14,6 +14,7 @@ public class SignalClientService : IConnectionService
 {
     private readonly IConnectionHistoryService _connectionHistoryService;
     private static HubConnection? _hubConnection;
+    private static Task _connectionTask;
 
     private HubConnection Connection
     {
@@ -28,6 +29,11 @@ public class SignalClientService : IConnectionService
 
     public bool TryStartConnection()
     {
+        if (Connection?.State == HubConnectionState.Connected)
+        {
+            return true;
+        }
+
         string host = Preferences.Get(PreferencesDefault.HOST, "");
 
         string hostUrl = $"http://{host}/signal";
@@ -35,15 +41,30 @@ public class SignalClientService : IConnectionService
         if (string.IsNullOrEmpty(host) || !Uri.TryCreate(hostUrl, UriKind.Absolute, out _))
             return false;
 
-
         var initResult = Initialize(hostUrl);
 
         if (!initResult)
             return false;
 
+        var handshake = SendHandshake();
+
         return true;
     }
 
+
+    private Handshake SendHandshake()
+    {
+        var handshake = new DeviceInfoHandshake
+        {
+            DeviceName = DeviceInfo.Name,
+            Ip = GetLocalIpAddress(),
+            Os = $"{DeviceInfo.Platform.ToString()} ({DeviceInfo.Version})",
+        };
+
+        var result = Connection.InvokeAsync<Handshake>("InitializationConnection", handshake).Result;
+
+        return result;
+    }
 
     private HubConnection? CreateConnection(string url)
     {
@@ -51,7 +72,7 @@ public class SignalClientService : IConnectionService
         {
             return new HubConnectionBuilder()
                 .WithUrl(url)
-                .WithServerTimeout(TimeSpan.FromSeconds(5))
+                .WithServerTimeout(TimeSpan.FromSeconds(30))
                 .WithAutomaticReconnect()
                 .Build();
         }
@@ -75,7 +96,7 @@ public class SignalClientService : IConnectionService
                 EndPoint = handshake.EndPoint,
             });
 
-            return Task.FromResult(new GetInfoResult
+            return Task.FromResult(new DeviceInfoHandshake()
             {
                 Ip = GetLocalIpAddress(),
                 Os = $"{DeviceInfo.Platform.ToString()} ({DeviceInfo.Version})",
@@ -115,14 +136,20 @@ public class SignalClientService : IConnectionService
             Connection = connection;
 
             RegisterEndPoints();
-            Connection.StartAsync();
+            Task.Run(async () => await Connection.StartAsync());
 
-            if (Connection.State is HubConnectionState.Disconnected)
+            using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
             {
-                return false;
+                while (Connection.State is HubConnectionState.Connecting or HubConnectionState.Disconnected)
+                {
+                    if (cts.Token.IsCancellationRequested)
+                        break;
+
+                    Task.Delay(500, cts.Token).Wait();
+                }
             }
 
-            return true;
+            return Connection.State == HubConnectionState.Connected;
         }
         catch (Exception ex)
         {
@@ -135,14 +162,24 @@ public class SignalClientService : IConnectionService
         return Connection?.State == HubConnectionState.Connected;
     }
 
-    public async Task<List<InstructionResult>> SendCommandAsync(List<InstructionInfo> commands)
+    public async Task<List<InstructionResult>> SendCommandAsync(InstructionInfo command)
+    {
+        var result = await Connection.InvokeAsync<List<InstructionResult>>("Command", new List<InstructionInfo>()
+        {
+            command
+        });
+
+        return result;
+    }
+
+    public async Task<List<InstructionResult>> SendCommandsAsync(List<InstructionInfo> commands)
     {
         var result = await Connection.InvokeAsync<List<InstructionResult>>("Command", commands);
 
         return result;
     }
 
-    public List<InstructionResult> SendCommand(List<InstructionInfo> commands)
+    public List<InstructionResult> SendCommands(List<InstructionInfo> commands)
     {
         var result = Connection.InvokeAsync<List<InstructionResult>>("Command", commands).Result;
 

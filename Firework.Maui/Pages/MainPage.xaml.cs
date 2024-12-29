@@ -1,10 +1,13 @@
 ﻿using System.Globalization;
 using System.Text.Json;
+using CommunityToolkit.Maui.Alerts;
+using Firework.Maui.JsonConverters;
 //using Firework.Abstraction.Instruction;
 using Firework.Maui.Network;
 using Firework.Maui.Settings;
 using Firework.Mobile.Abstraction.Instructions;
 using Firework.Mobile.Abstraction.Network;
+using Firework.Mobile.Models.Dto;
 using Firework.Mobile.Models.Models.Instructions;
 using Firework.Mobile.Models.Models.Results;
 
@@ -33,14 +36,19 @@ public partial class MainPage : ContentPage
         try
         {
             var instruction = _instructionService.CreateInstruction("os", "username");
-            var userName = await _connectionService.SendCommandAsync(new List<InstructionInfo>()
+            var userName = (await _connectionService.SendCommandAsync(instruction)).First();
+
+            if (userName.Status == StatusCode.Error)
             {
-                instruction
-            });
+                UserNameLabel.Text = "Ошибка";
+                Toast.Make($"{userName.Status} {userName.Value}");
+                return;
+            }
 
-            UserNameLabel.Text = UserNameClipping(userName.First().Value);
 
-            var timerCallback = new TimerCallback(InfoUpdateCallback);
+            UserNameLabel.Text = UserNameClipping(userName.Value);
+
+            var timerCallback = new TimerCallback(async state => await InfoUpdateCallback(state));
             _timer = new Timer(timerCallback, null, TimeSpan.Zero, TimeSpan.FromSeconds(5));
 
         }
@@ -60,11 +68,11 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private async void InfoUpdateCallback(object state)
+    private async Task InfoUpdateCallback(object state)
     {
         var instruction = _instructionService.CreateInstruction("os", "getinfo");
 
-        var result = await _connectionService.SendCommandAsync(new List<InstructionInfo>
+        var result = await _connectionService.SendCommandsAsync(new List<InstructionInfo>
         {
             instruction
         });
@@ -118,7 +126,7 @@ public partial class MainPage : ContentPage
         
         async void UpdateUi()
         {
-            await UpdateProgressBars(info.CpuLoad, info.GpuLoad, info.RamLoad);
+            await UpdateProgressBars(info.Cpu, info.Gpu, info.Ram);
         }
 
         MainThread.BeginInvokeOnMainThread(UpdateUi);
@@ -137,7 +145,7 @@ public partial class MainPage : ContentPage
         return name;
     }
 
-    private async Task UpdateProgressBars(float cpu, float gpu, float ram)
+    private async Task UpdateProgressBars(double cpu, double gpu, double ram)
     {
         await CpuProgress.ProgressTo(cpu / 100, 1000, Easing.CubicInOut);
         PercentageCpu.Text = Math.Round(cpu, 0) + "%";
@@ -151,17 +159,10 @@ public partial class MainPage : ContentPage
 
     private GetLoadResult GetInfo(string updateMessage)
     {
-        var message = updateMessage;
-        var result = new GetLoadResult();
-
-        var computedLoaded = message
-            .Substring(message.IndexOf('(') + 1, message.IndexOf(')') - 1)
-            .Split(';', StringSplitOptions.RemoveEmptyEntries);
-
-        // BUG: Если десктоп и мобилка запускаются на устройствах с разной культурой, может быть exception
-        result.CpuLoad = Convert.ToSingle(computedLoaded.First().Split(':').Last(), new CultureInfo(CultureInfo.CurrentCulture.Name));
-        result.GpuLoad = Convert.ToSingle(computedLoaded[1].Split(':').Last(), new CultureInfo(CultureInfo.CurrentCulture.Name));
-        result.RamLoad = Convert.ToSingle(computedLoaded.Last().Split(':').Last(), new CultureInfo(CultureInfo.CurrentCulture.Name));
+        var result = JsonSerializer.Deserialize<GetLoadResult>(updateMessage, new JsonSerializerOptions()
+        {
+            Converters = { new JsonDoubleConverter() }
+        });
 
         return result;
     }

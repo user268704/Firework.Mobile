@@ -54,7 +54,7 @@ public partial class CommandPageViewModel : ObservableObject
     {
         var instruction = _instructionService.CreateInstruction("app>getservices()");
 
-        var resultJson = _connectionService.SendCommand(new() {instruction});
+        var resultJson = _connectionService.SendCommands(new() {instruction});
         var info = JsonSerializer.Deserialize<List<ServiceInfo>>(resultJson.First().Value);
 
         return info;
@@ -83,7 +83,7 @@ public partial class CommandPageViewModel : ObservableObject
         var instruction = _instructionService.CreateInstruction(SelectedService.Name,
             SelectedAction.Name, Parameters.ToList());
 
-        _connectionService.SendCommand(new() {instruction});
+        _connectionService.SendCommands(new() {instruction});
     }
 
     public void SetServices(List<ServiceInfo> services)

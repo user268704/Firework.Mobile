@@ -67,13 +67,6 @@ public partial class ConnectionPageViewModel : ObservableObject
 
                 _doneSync = true;
 
-                /*
-                if (host.Split(':', StringSplitOptions.RemoveEmptyEntries).Length == 1)
-                    host += ":" + Preferences.Get(PreferencesDefault.DEFAULT_PORT, 5062);
-                    */
-
-                var h = host.ToString();
-
                 Preferences.Set(PreferencesDefault.HOST, host.ToString());
                 _connectionService.ClearConnection();
 

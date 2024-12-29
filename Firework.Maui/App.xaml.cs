@@ -16,7 +16,7 @@ public partial class App : Application
         _connectionService = connectionService;
         _serviceProvider = serviceProvider;
         InitializeComponent();
-        
+
         MainPage = GetMainPage();
     }
 
@@ -30,8 +30,8 @@ public partial class App : Application
 
         Preferences.Set(PreferencesDefault.DEFAULT_PORT, 5062);
         //Preferences.Set(PreferencesDefault.DEFAULT_TIMEOUT, 10);
-        
-        
+
+
         base.OnStart();
     }
 
@@ -48,6 +48,6 @@ public partial class App : Application
 
         var connectViewModel = _serviceProvider.GetRequiredService<ConnectionPageViewModel>();
 
-        return new ConnectionPage(_connectionService, connectViewModel);
+        return new ConnectionPage(connectViewModel);
     }
 }

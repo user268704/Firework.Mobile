@@ -1,8 +1,10 @@
-﻿namespace Firework.Mobile.Models.Models.Results;
+﻿using System.Text.Json.Serialization;
+
+namespace Firework.Mobile.Models.Models.Results;
 
 public class GetLoadResult
 {
-    public float CpuLoad { get; set; }
-    public float GpuLoad { get; set; }
-    public float RamLoad { get; set; }
+    public double Cpu { get; set; }
+    public double Gpu { get; set; }
+    public double Ram { get; set; }
 }

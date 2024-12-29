@@ -12,7 +12,7 @@ public partial class ConnectionPage : ContentPage
 
     public ConnectionPageViewModel ViewModel { get; set; }
 
-    public ConnectionPage(IConnectionService connectionService, ConnectionPageViewModel viewModel)
+    public ConnectionPage(ConnectionPageViewModel viewModel)
     {
         InitializeComponent();
 
@@ -53,17 +53,6 @@ public partial class ConnectionPage : ContentPage
                 _entries[entry + 1].Focus();
         }
     }
-
-    /*
-    private void DoneButton_OnClick(object sender, EventArgs e)
-    {
-        var host = ViewModel.Ip.ToString();
-        if (string.IsNullOrEmpty(host))
-            return;
-        
-        ViewModel.Done(host);
-    }
-    */
 
     public void CompletedHandler(object? sender, EventArgs e)
     {
