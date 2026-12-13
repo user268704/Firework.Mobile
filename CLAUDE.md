@@ -15,6 +15,12 @@ Firework.Mobile — Android-клиент на .NET MAUI для удалённо�
 - В csproj зашиты пути конкретной машины: `AndroidSdkDirectory` (`D:/Android/`), `JavaSdkDirectory` (JDK 21), а также `HintPath` к `MauiPopup.dll` в локальном кэше NuGet и к `Mono.Android.dll`. Для сборки на другой машине их нужно поправить.
 - Тестовых проектов и конфигурации линтера нет.
 
+## Git
+
+- Коммитить сразу в `master`, без отдельных веток (решение владельца репозитория).
+- Автор и подпись настроены локально в `.git/config`: `Ivan Gagarin <vanagagarin7@gmail.com>`, `commit.gpgsign=false`. Глобальный конфиг не менять.
+- Пушить только по явной просьбе.
+
 ## Архитектура
 
 **Слои проектов.** В `Models` лежат DTO и доменные типы (`InstructionInfo`, `ActionInfo`, `ActionParameterInfo`, типы рукопожатия и результатов). В `Abstraction` — интерфейсы сервисов (`IConnectionService`, `IInstructionService`, `IConnectionHistoryService`). `Firework.Maui` реализует их и содержит весь UI.
