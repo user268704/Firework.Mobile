@@ -1,8 +1,9 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <toolkit:Popup xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
                      xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
                      xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
                      xmlns:popup="clr-namespace:Firework.Maui.Pages.Popup"
+                     xmlns:viewModels="clr-namespace:Firework.Maui.ViewModels"
                      x:Class="Firework.Maui.Pages.Popup.MenuPopup">
     <toolkit:Popup.Resources>
         <Style TargetType="{x:Type popup:MenuPopup}">
@@ -13,7 +14,7 @@
         </Style>
     </toolkit:Popup.Resources>
     <Frame HorizontalOptions="Center" VerticalOptions="Center" Margin="10" Style="{StaticResource MainFrameContainerStyle}">
-        <CollectionView x:Name="MenuCollection" SelectionMode="Single">
+        <CollectionView x:Name="MenuCollection" SelectionMode="None" ItemsSource="{Binding MenuItems}">
             <CollectionView.ItemTemplate>
                 <DataTemplate>
                     <Frame Padding="10" Margin="5">
@@ -28,7 +29,7 @@
                         </Grid>
                     
                         <Frame.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding ItemSelectedCommand, Source={RelativeSource AncestorType={x:Type popup:MenuPopup}}}"
+                            <TapGestureRecognizer Command="{Binding ItemSelectedCommand, Source={RelativeSource AncestorType={x:Type viewModels:MenuPopupViewModel}}}"
                                                   CommandParameter="{Binding .}"/>
                         </Frame.GestureRecognizers>
                    </Frame>

@@ -15,6 +15,7 @@
         </Style>
     </ContentPage.Resources>
     <ContentPage.Content>
+
         <Grid x:Name="MainContentContainer"
               Padding="10"
               RowSpacing="5"
@@ -93,7 +94,7 @@
                             ItemsSource="{Binding HistoryItems}">
                             <CollectionView.ItemTemplate>
                                 <DataTemplate>
-                                    <Frame InputTransparent="True" Padding="5" Margin="5" CornerRadius="5" BackgroundColor="{AppThemeBinding Dark={StaticResource PaperBackgroundDarkColor}, Light={StaticResource PaperBackgroundLightColor}}">
+                                    <Frame InputTransparent="True" CascadeInputTransparent="False" Padding="5" Margin="5" CornerRadius="5" BackgroundColor="{AppThemeBinding Dark={StaticResource PaperBackgroundDarkColor}, Light={StaticResource PaperBackgroundLightColor}}">
                                         <Grid Margin="5,0,5,0">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition/>

@@ -14,124 +14,103 @@ namespace Firework.Maui.ViewModels;
 
 public partial class ConnectionPageViewModel : ObservableObject
 {
-    private readonly IConnectionHistoryService _historyService;
     private readonly IConnectionService _connectionService;
+    private bool _isConnecting;
+
     public IP Ip { get; set; }
+    public ObservableCollection<HistoryItem> HistoryItems { get; }
 
-    public ObservableCollection<HistoryItem> HistoryItems { get; set; }
-
-    private bool _doneSync;
+    public event EventHandler? OnConnectionStarted;
+    public event EventHandler? OnConnectionFinished;
 
     public ConnectionPageViewModel(IConnectionHistoryService historyService, IConnectionService connectionService)
     {
-        _historyService = historyService;
         _connectionService = connectionService;
 
         Ip = new IP();
-        HistoryItems = _historyService.HistoryItems;
+        HistoryItems = historyService.HistoryItems;
     }
 
     [RelayCommand]
     private void RemoveHistoryItem(Guid id)
     {
-        HistoryItems.Remove(HistoryItems.Single(h => h.Id == id));
+        var item = HistoryItems.FirstOrDefault(h => h.Id == id);
+
+        if (item != null)
+            HistoryItems.Remove(item);
     }
 
-    public void SelectHistoryItem(Guid id)
+    public async Task SelectHistoryItemAsync(HistoryItem item)
     {
-        var item = HistoryItems.Single(h => h.Id == id);
+        if (IPEndPoint.TryParse(item.EndPoint, out var point))
+        {
+            await ConnectAsync(point);
+            return;
+        }
 
-        Done(IPEndPoint.Parse(item.EndPoint));
+        ShowSnackbar("Не удалось подключиться к выбранному хосту, " +
+                     "попробуйте выбрать другой или ввести вручную");
     }
 
     [RelayCommand]
-    private void Done()
+    private async Task Done()
     {
         int port = Preferences.Get(PreferencesDefault.DEFAULT_PORT, 0);
 
-        var ipEndPoint = IPEndPoint.Parse(Ip.ToString());
-        ipEndPoint.Port = port;
-
-        Done(ipEndPoint);
-    }
-
-    private void Done(IPEndPoint host)
-    {
-        Task.Factory.StartNew(() =>
+        if (IPEndPoint.TryParse(Ip.ToString(), out var point))
         {
-            try
-            {
+            point.Port = port;
 
-                if (_doneSync)
-                    return;
+            await ConnectAsync(point);
+            return;
+        }
 
-                _doneSync = true;
-
-                Preferences.Set(PreferencesDefault.HOST, host.ToString());
-                _connectionService.ClearConnection();
-
-                if (_connectionService.TryStartConnection())
-                {
-                    MainThread.InvokeOnMainThreadAsync(() =>
-                    {
-                        Preferences.Set(PreferencesDefault.HOST, host.ToString());
-                        Application.Current.MainPage = new AppShell();
-                    });
-
-                    return;
-                }
-
-                MainThread.InvokeOnMainThreadAsync(() =>
-                {
-                    var darkThemeColor = (Color)Application.Current.Resources["DarkSecondColor"];
-                    var lightThemeColor = (Color)Application.Current.Resources["LightSecondColor"];
-
-                    var darkThemeTextColor = (Color)Application.Current.Resources["DarkMainTextColor"];
-                    var lightThemeTextColor = (Color)Application.Current.Resources["LightMainTextColor"];
-
-                    Snackbar.Make("Не удалось подключиться, введите или выберите другой хост",
-                        visualOptions: new SnackbarOptions()
-                        {
-                            BackgroundColor = Application.Current.UserAppTheme == AppTheme.Light
-                                ? lightThemeColor
-                                : darkThemeColor,
-                            TextColor = Application.Current.UserAppTheme == AppTheme.Light
-                                ? lightThemeTextColor
-                                : darkThemeTextColor
-                        }).Show();
-                });
-            }
-            finally
-            {
-                _doneSync = false;
-            }
-        });
+        ShowSnackbar("Введите корректный IPv4 адрес");
     }
 
-
-    /*
-    private void StartScanNetwork()
+    private async Task ConnectAsync(IPEndPoint endPoint)
     {
-        int port = Preferences.Get(PreferencesDefault.DEFAULT_PORT, 0);
+        // Защита от повторного нажатия (кнопка «Готово» и выбор из истории)
+        if (_isConnecting)
+            return;
 
-        TimerCallback timerCallback = async _ =>
+        _isConnecting = true;
+        OnConnectionStarted?.Invoke(this, EventArgs.Empty);
+
+        var host = endPoint.ToString();
+        bool connected;
+
+        try
         {
-            if (_doneSync)
-                return;
+            connected = await _connectionService.TryStartConnectionAsync(host);
+        }
+        finally
+        {
+            _isConnecting = false;
+            OnConnectionFinished?.Invoke(this, EventArgs.Empty);
+        }
 
-            var networks = await _networkService.GetKnownNetworks(port);
+        if (!connected)
+        {
+            ShowSnackbar("Не удалось подключиться, введите или выберите другой хост");
+            return;
+        }
 
-            if (!networks.Except(ListAvailableHostsCollection).Any())
-                return;
-
-            ListAvailableHostsCollection.Clear();
-            foreach (string network in networks)
-                ListAvailableHostsCollection.Add(network);
-        };
-
-        _timer = new Timer(timerCallback, null, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        // Хост сохраняем только после успешного подключения
+        Preferences.Set(PreferencesDefault.HOST, host);
+        Application.Current!.MainPage = new AppShell();
     }
-    */
 
+    private static void ShowSnackbar(string message)
+    {
+        var resources = Application.Current!.Resources;
+        bool isLight = Application.Current.UserAppTheme == AppTheme.Light;
 
+        Snackbar.Make(message,
+            visualOptions: new SnackbarOptions
+            {
+                BackgroundColor = (Color)resources[isLight ? "LightSecondColor" : "DarkSecondColor"],
+                TextColor = (Color)resources[isLight ? "LightMainTextColor" : "DarkMainTextColor"]
+            }).Show();
+    }
 }

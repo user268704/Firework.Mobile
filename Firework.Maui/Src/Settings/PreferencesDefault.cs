@@ -7,5 +7,6 @@ public static class PreferencesDefault
     public const string DEFAULT_TIMEOUT = "defaultTimeout";
     public const string DEFAULT_PORT = "port";
     public const string THEME = "theme";
+    public const string AUTO_CONNECT = "AutoConnect";
     public const string HISTORY_CONNECTION = "historyConnection";
 }

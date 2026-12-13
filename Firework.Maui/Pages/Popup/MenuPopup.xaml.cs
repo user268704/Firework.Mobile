@@ -1,31 +1,24 @@
-﻿using System.Collections.ObjectModel;
-using System.Windows.Input;
-using Firework.Mobile.Models.Models.UI;
+﻿using Firework.Maui.ViewModels;
 
 namespace Firework.Maui.Pages.Popup;
 
 public partial class MenuPopup : CommunityToolkit.Maui.Views.Popup
 {
-    public ObservableCollection<MenuPopupItem> MenuItems { get; set; }
+    private readonly MenuPopupViewModel _viewModel;
 
-    public ICommand ItemSelectedCommand { get; set; }
-
-    public MenuPopup(List<MenuPopupItem> menuItems)
+    public MenuPopup(MenuPopupViewModel viewModel)
     {
-        InitializeComponent();  
+        InitializeComponent();
 
-        MenuCollection.BindingContext = this;
+        _viewModel = viewModel;
+        BindingContext = _viewModel;
 
-        MenuItems = new ObservableCollection<MenuPopupItem>(menuItems);
-        ItemSelectedCommand = new Command<MenuPopupItem>(OnItemSelected);
-        
-        MenuCollection.ItemsSource = MenuItems;
+        _viewModel.CloseRequested += OnCloseRequested;
+        Closed += (_, _) => _viewModel.CloseRequested -= OnCloseRequested;
     }
-    
-    private void OnItemSelected(MenuPopupItem item)
+
+    private Task OnCloseRequested()
     {
-        Shell.Current.GoToAsync($"//{item.Value}");
-        
-        Close();
+        return CloseAsync();
     }
 }

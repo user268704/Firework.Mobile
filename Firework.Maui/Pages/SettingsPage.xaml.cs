@@ -17,7 +17,7 @@ public partial class SettingsPage : ContentPage
 
     private void SetEntries()
     {
-        var endPoint = Preferences.Get("Host", "null");
+        var endPoint = Preferences.Get(PreferencesDefault.HOST, string.Empty);
         EndPoint.SetText(endPoint);
     }
 
@@ -29,7 +29,7 @@ public partial class SettingsPage : ContentPage
 
     private void SetSwitches()
     {
-        AutoConnect.GetMainSwitch.IsToggled = Preferences.Get("AutoConnect", false);
-        if (Preferences.Get("Theme", "dark") == "dark") Theme.GetMainSwitch.IsToggled = true;
+        AutoConnect.GetMainSwitch.IsToggled = Preferences.Get(PreferencesDefault.AUTO_CONNECT, false);
+        Theme.GetMainSwitch.IsToggled = Application.Current?.UserAppTheme == AppTheme.Dark;
     }
 }

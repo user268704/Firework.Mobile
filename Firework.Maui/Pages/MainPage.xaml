@@ -9,7 +9,6 @@
                     BackgroundColor="{AppThemeBinding Dark={StaticResource DarkBackgroundColor}, Light={StaticResource LightBackgroundColor}}">
             <StackLayout>
                 <StackLayout x:Name="UserNameContainer" Orientation="Horizontal" Margin="10">
-                    <components:MenuComponent/>
                     <StackLayout HorizontalOptions="CenterAndExpand" Orientation="Horizontal">
                         <Label FontSize="30">👉</Label>
                         <Label x:Name="UserNameLabel" Style="{StaticResource MainTextStyle}" FontSize="25" />

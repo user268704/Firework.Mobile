@@ -2,6 +2,7 @@
 using Firework.Maui.Network;
 using Firework.Maui.Pages;
 using Firework.Maui.Pages.InstructionEditor;
+using Firework.Maui.Pages.Popup;
 using Firework.Maui.Services;
 using Firework.Maui.ViewModels;
 using Firework.Mobile.Abstraction.Instructions;
@@ -43,8 +44,11 @@ public static class MauiProgram
         builder.Services.AddSingleton<ConnectionPageViewModel>();
         builder.Services.AddSingleton<LoadingPageViewModel>();
         builder.Services.AddSingleton<ParametersEditPageViewModel>();
+        builder.Services.AddTransient<MenuPopupViewModel>();
 
-        builder.Services.AddTransient<LoadingPage>();  
+        builder.Services.AddTransient<MenuPopup>();
+        builder.Services.AddTransient<ConnectionPage>();
+        builder.Services.AddTransient<LoadingPage>();
         builder.Services.AddTransient<MainPage>();
         builder.Services.AddTransient<CreateCommandPage>();
         builder.Services.AddTransient<ParametersEditPage>();

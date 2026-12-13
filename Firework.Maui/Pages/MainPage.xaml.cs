@@ -1,9 +1,6 @@
-﻿using System.Globalization;
-using System.Text.Json;
+﻿using System.Text.Json;
 using CommunityToolkit.Maui.Alerts;
 using Firework.Maui.JsonConverters;
-//using Firework.Abstraction.Instruction;
-using Firework.Maui.Network;
 using Firework.Maui.Settings;
 using Firework.Mobile.Abstraction.Instructions;
 using Firework.Mobile.Abstraction.Network;
@@ -15,10 +12,15 @@ namespace Firework.Maui.Pages;
 
 public partial class MainPage : ContentPage
 {
+    private static readonly JsonSerializerOptions LoadJsonOptions = new()
+    {
+        Converters = { new JsonDoubleConverter() }
+    };
+
     private readonly IConnectionService _connectionService;
     private readonly IInstructionService _instructionService;
     private bool _isInfoSet;
-    private Timer _timer;
+    private Timer? _timer;
 
     public MainPage(IConnectionService connectionService, IInstructionService instructionService)
     {
@@ -28,56 +30,64 @@ public partial class MainPage : ContentPage
         InitializeComponent();
         NavigationPage.SetHasNavigationBar(this, false);
     }
-    
+
     protected override async void OnAppearing()
     {
+        base.OnAppearing();
+
         SetHistory();
 
         try
         {
             var instruction = _instructionService.CreateInstruction("os", "username");
-            var userName = (await _connectionService.SendCommandAsync(instruction)).First();
+            var userName = (await _connectionService.SendCommandAsync(instruction)).FirstOrDefault();
 
-            if (userName.Status == StatusCode.Error)
+            if (userName == null || userName.Status == StatusCode.Error)
             {
                 UserNameLabel.Text = "Ошибка";
-                Toast.Make($"{userName.Status} {userName.Value}");
+                await Toast.Make($"{userName?.Status} {userName?.Value}").Show();
                 return;
             }
 
-
             UserNameLabel.Text = UserNameClipping(userName.Value);
 
-            var timerCallback = new TimerCallback(async state => await InfoUpdateCallback(state));
-            _timer = new Timer(timerCallback, null, TimeSpan.Zero, TimeSpan.FromSeconds(5));
-
+            _timer?.Dispose();
+            _timer = new Timer(_ => _ = InfoUpdateCallback(), null, TimeSpan.Zero, TimeSpan.FromSeconds(5));
         }
         catch (Exception e)
         {
             Console.WriteLine(e);
-            throw;
+
+            UserNameLabel.Text = "Нет соединения";
+            await Toast.Make("Не удалось получить данные с хоста").Show();
         }
     }
-
 
     protected override void OnDisappearing()
     {
-        if (_timer != null)
-        {
-            _timer.Dispose();
-        }
+        _timer?.Dispose();
+        _timer = null;
+
+        base.OnDisappearing();
     }
 
-    private async Task InfoUpdateCallback(object state)
+    private async Task InfoUpdateCallback()
     {
-        var instruction = _instructionService.CreateInstruction("os", "getinfo");
-
-        var result = await _connectionService.SendCommandsAsync(new List<InstructionInfo>
+        try
         {
-            instruction
-        });
-        
-        Update(result.First().Value);
+            var instruction = _instructionService.CreateInstruction("os", "getinfo");
+
+            var result = await _connectionService.SendCommandAsync(instruction);
+            var value = result.FirstOrDefault()?.Value;
+
+            if (!string.IsNullOrEmpty(value))
+                Update(value);
+        }
+        catch (Exception e)
+        {
+            // Ошибка одного опроса не должна ронять приложение — попробуем на следующем тике
+            Console.WriteLine(e);
+        }
     }
 
     private void HotButtonHandler(object sender, EventArgs e)
@@ -90,12 +100,22 @@ public partial class MainPage : ContentPage
 
     private void SetHistory()
     {
+        HistoryUsingInstructions.Children.Clear();
+
         if (!Preferences.ContainsKey(PreferencesDefault.SAVED_INSTRUCTIONS))
             return;
 
-        var instructions =
-            JsonSerializer.Deserialize<List<InstructionInfo>>(Preferences.Get(PreferencesDefault.SAVED_INSTRUCTIONS,
-                String.Empty));
+        List<InstructionInfo>? instructions;
+
+        try
+        {
+            instructions = JsonSerializer.Deserialize<List<InstructionInfo>>(
+                Preferences.Get(PreferencesDefault.SAVED_INSTRUCTIONS, string.Empty));
+        }
+        catch (JsonException)
+        {
+            instructions = null;
+        }
 
         if (instructions == null)
         {
@@ -107,10 +127,8 @@ public partial class MainPage : ContentPage
             return;
         }
 
-
-        for (var index = 0; index < (instructions.Count > 5 ? 5 : instructions.Count); index++)
+        foreach (var instruction in instructions.Take(5))
         {
-            var instruction = instructions[index];
             var newElem = new Button
             {
                 Text = instruction.Title
@@ -119,17 +137,26 @@ public partial class MainPage : ContentPage
             HistoryUsingInstructions.Children.Add(newElem);
         }
     }
-    
+
     private void Update(string message)
     {
-        var info = GetInfo(message);
-        
-        async void UpdateUi()
-        {
-            await UpdateProgressBars(info.Cpu, info.Gpu, info.Ram);
-        }
+        var info = JsonSerializer.Deserialize<GetLoadResult>(message, LoadJsonOptions);
 
-        MainThread.BeginInvokeOnMainThread(UpdateUi);
+        if (info == null)
+            return;
+
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            try
+            {
+                await UpdateProgressBars(info.Cpu, info.Gpu, info.Ram);
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e);
+            }
+        });
+
         if (!_isInfoSet)
         {
             AnimatedSetVisibleContainers();
@@ -137,7 +164,7 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private string UserNameClipping(string name)
+    private static string UserNameClipping(string name)
     {
         if (name.Length > 20)
             return name.Substring(0, 18) + "...";
@@ -157,16 +184,6 @@ public partial class MainPage : ContentPage
         PercentageRam.Text = Math.Round(ram, 0) + "%";
     }
 
-    private GetLoadResult GetInfo(string updateMessage)
-    {
-        var result = JsonSerializer.Deserialize<GetLoadResult>(updateMessage, new JsonSerializerOptions()
-        {
-            Converters = { new JsonDoubleConverter() }
-        });
-
-        return result;
-    }
-
     private void AnimatedSetVisibleContainers()
     {
         MainThread.BeginInvokeOnMainThread(() =>
@@ -174,5 +191,5 @@ public partial class MainPage : ContentPage
             MainContainer.IsVisible = true;
             MainContainer.FadeTo(1, 500, Easing.Linear);
         });
-    } 
+    }
 }

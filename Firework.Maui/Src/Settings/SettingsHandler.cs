@@ -15,26 +15,20 @@ public class SettingsHandler
         }
     }
 
-    /// <param name="e">
+    /// <param name="newValue">
     ///     true - темная тема
     ///     false - светлая тема
     /// </param>
     private void ThemeChanged(bool newValue)
     {
-        if (newValue)
-        {
-            Application.Current.UserAppTheme = AppTheme.Dark;
-            Preferences.Set("Theme", "dark");
-        }
-        else
-        {
-            Application.Current.UserAppTheme = AppTheme.Light;
-            Preferences.Set("Theme", "light");
-        }
+        var theme = newValue ? AppTheme.Dark : AppTheme.Light;
+
+        Application.Current!.UserAppTheme = theme;
+        Preferences.Set(PreferencesDefault.THEME, newValue ? "dark" : "light");
     }
 
     private void AutoConnect(bool newValue)
     {
-        Preferences.Set("AutoConnect", newValue);
+        Preferences.Set(PreferencesDefault.AUTO_CONNECT, newValue);
     }
 }

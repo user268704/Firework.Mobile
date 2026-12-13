@@ -2,7 +2,10 @@
 
 namespace Firework.Maui.Messages;
 
-public class ShowDisplayAlertMessage : RequestMessage<bool>
+/// <summary>
+/// Просьба к странице показать диалог. Ответ — true, если нажата кнопка <see cref="Ok"/>.
+/// </summary>
+public class ShowDisplayAlertMessage : AsyncRequestMessage<bool>
 {
     public string Message { get; set; }
     public string Title { get; set; }

@@ -9,7 +9,6 @@
         <Grid
             BackgroundColor="{AppThemeBinding Dark={StaticResource DarkBackgroundColor}, Light={StaticResource LightBackgroundColor}}">
             <StackLayout Spacing="10" Margin="10">
-                <components:MenuComponent/>
                 <settingsComponent:Separator Title="Интерфейс" />
                 <settingsComponent:CustomSwitch Title="Тёмная тема" x:Name="Theme" ElementName="theme"
                                                 CheckChanged="SettingsChanged" />

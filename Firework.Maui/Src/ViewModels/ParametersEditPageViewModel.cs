@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.Input;
+using Firework.Maui.Pages.InstructionEditor;
 using Firework.Maui.Settings;
 using Firework.Mobile.Models.Models.Instructions;
 
@@ -25,12 +26,12 @@ public sealed partial class ParametersEditPageViewModel
             OnPropertyChanged();
         }
     }
-
     public override void ApplyQueryAttributes(IDictionary<string, object> query)
     {
-        var actionInfo = query["SelectedAction"] as ActionInfo;
+        var actionInfo = query.TryGetValue("SelectedAction", out var value) ? value as ActionInfo : null;
 
-        Parameters = new ObservableCollection<ActionParameterInfo>(actionInfo.Parameters);
+        Parameters = new ObservableCollection<ActionParameterInfo>(
+            actionInfo?.Parameters ?? new List<ActionParameterInfo>());
 
         base.ApplyQueryAttributes(query);
     }
@@ -38,6 +39,6 @@ public sealed partial class ParametersEditPageViewModel
     [RelayCommand]
     private async Task Done()
     {
-        await GoBackAsync(Parameters.ToList(), "//CommandEditor");
+        await GoBackAsync(Parameters.ToList());
     }
 }

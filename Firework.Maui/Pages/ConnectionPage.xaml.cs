@@ -1,4 +1,6 @@
-﻿using Firework.Maui.ViewModels;
+﻿using CommunityToolkit.Maui.Views;
+using Firework.Maui.Pages.Popup;
+using Firework.Maui.ViewModels;
 using Firework.Mobile.Abstraction.Network;
 using Firework.Mobile.Models.Models.ConnectionsHistory;
 
@@ -8,11 +10,25 @@ namespace Firework.Maui.Pages;
 public partial class ConnectionPage : ContentPage
 {
     private readonly List<Entry> _entries;
-    private bool _doneSync;
+    private LoadingPopup? _loadingPopup;
+
+    private LoadingPopup LoadingPopup
+    {
+        get
+        {
+            if (_loadingPopup == null)
+            {
+                _loadingPopup = new();
+            }
+
+            return _loadingPopup;
+        }
+    }
 
     public ConnectionPageViewModel ViewModel { get; set; }
 
-    public ConnectionPage(ConnectionPageViewModel viewModel)
+    public ConnectionPage(
+        ConnectionPageViewModel viewModel)
     {
         InitializeComponent();
 
@@ -30,7 +46,44 @@ public partial class ConnectionPage : ContentPage
         ];
     }
 
-    private void Octets_OnTextChanged(object sender, TextChangedEventArgs e)
+    // ViewModel — синглтон, а страница создаётся заново (например, после LoadingPage),
+    // поэтому подписываемся только пока страница на экране
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+
+        ViewModel.OnConnectionStarted -= OnConnectionStarted;
+        ViewModel.OnConnectionFinished -= OnConnectionFinished;
+        ViewModel.OnConnectionStarted += OnConnectionStarted;
+        ViewModel.OnConnectionFinished += OnConnectionFinished;
+    }
+
+    protected override void OnDisappearing()
+    {
+        ViewModel.OnConnectionStarted -= OnConnectionStarted;
+        ViewModel.OnConnectionFinished -= OnConnectionFinished;
+
+        base.OnDisappearing();
+    }
+
+    private void OnConnectionFinished(
+        object? sender,
+        EventArgs e)
+    {
+        _loadingPopup?.Hide();
+        _loadingPopup = null;
+    }
+
+    private void OnConnectionStarted(
+        object? sender,
+        EventArgs e)
+    {
+        this.ShowPopup(LoadingPopup);
+    }
+
+    private void Octets_OnTextChanged(
+        object sender,
+        TextChangedEventArgs e)
     {
         if (int.TryParse(e.NewTextValue, out var numberInOctet) && numberInOctet > 255)
         {
@@ -42,7 +95,7 @@ public partial class ConnectionPage : ContentPage
         {
             var entry = _entries.FindIndex(x => x.Id == ((Entry)sender).Id);
             if (entry - 1 >= 0 && entry - 1 < _entries.Count) _entries[entry - 1].Focus();
-            
+
             return;
         }
 
@@ -54,21 +107,37 @@ public partial class ConnectionPage : ContentPage
         }
     }
 
-    public void CompletedHandler(object? sender, EventArgs e)
+    public void CompletedHandler(
+        object? sender,
+        EventArgs e)
     {
-
     }
 
-    public void SelectHistoryItem(object? sender, SelectionChangedEventArgs e)
+    public async void SelectHistoryItem(
+        object? sender,
+        SelectionChangedEventArgs e)
     {
-        var selectedObject = e.CurrentSelection as List<object>;
+        if (e.CurrentSelection?.FirstOrDefault() is not HistoryItem selectedHistoryItem)
+        {
+            return;
+        }
 
-        ViewModel.SelectHistoryItem(((HistoryItem)selectedObject.First()).Id);
+        HistoryCollectionView.SelectedItem = null;
+
+        try
+        {
+            await ViewModel.SelectHistoryItemAsync(selectedHistoryItem);
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine(exception);
+        }
     }
 
 
-    private void QRConnection_OnClicked(object? sender, EventArgs e)
+    private void QRConnection_OnClicked(
+        object? sender,
+        EventArgs e)
     {
-            
     }
 }

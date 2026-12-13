@@ -31,7 +31,7 @@ public partial class ViewModelWithReturnBase<TReturn> : ObservableObject, IQuery
     /// Closes this page and returns an object to whatever opened this page.
     /// In order to receive an object, the reciepient must have navigated to this page using <see cref="GoToAndReturn"/>
     /// <param name="toReturn">The object to return</param>
-    protected async Task GoBackAsync(TReturn toReturn, string goTo)
+    protected async Task GoBackAsync(TReturn toReturn, string goTo = "..")
     {
         WeakReferenceMessenger.Default.Send(new ViewModelWithReturnMessage<TReturn>(toReturn, recipientId));
         await Shell.Current.GoToAsync(goTo);

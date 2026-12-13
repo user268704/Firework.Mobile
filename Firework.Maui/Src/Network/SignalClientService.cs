@@ -1,9 +1,7 @@
 ﻿using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using Firework.Maui.Settings;
 using Firework.Mobile.Abstraction.Network;
 using Firework.Mobile.Abstraction.Services;
-using Firework.Mobile.Models.Models.ConnectionsHistory;
 using Firework.Mobile.Models.Models.Instructions;
 using Firework.Mobile.Models.Models.Results;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -12,201 +10,174 @@ namespace Firework.Maui.Network;
 
 public class SignalClientService : IConnectionService
 {
-    private readonly IConnectionHistoryService _connectionHistoryService;
-    private static HubConnection? _hubConnection;
-    private static Task _connectionTask;
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
 
-    private HubConnection Connection
-    {
-        get => _hubConnection;
-        set => _hubConnection = value;
-    }
+    private readonly IConnectionHistoryService _connectionHistoryService;
+    private readonly SemaphoreSlim _connectLock = new(1, 1);
+
+    private HubConnection? _connection;
+    private string? _connectedHost;
 
     public SignalClientService(IConnectionHistoryService connectionHistoryService)
     {
         _connectionHistoryService = connectionHistoryService;
     }
 
-    public bool TryStartConnection()
+    public bool IsConnected()
     {
-        if (Connection?.State == HubConnectionState.Connected)
-        {
-            return true;
-        }
+        return _connection?.State == HubConnectionState.Connected;
+    }
 
-        string host = Preferences.Get(PreferencesDefault.HOST, "");
+    public async Task<bool> TryStartConnectionAsync(string host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+            return false;
 
         string hostUrl = $"http://{host}/signal";
 
-        if (string.IsNullOrEmpty(host) || !Uri.TryCreate(hostUrl, UriKind.Absolute, out _))
+        if (!Uri.TryCreate(hostUrl, UriKind.Absolute, out _))
             return false;
 
-        var initResult = Initialize(hostUrl);
+        await _connectLock.WaitAsync();
 
-        if (!initResult)
-            return false;
-
-        var handshake = SendHandshake();
-
-        return true;
-    }
-
-
-    private Handshake SendHandshake()
-    {
-        var handshake = new DeviceInfoHandshake
-        {
-            DeviceName = DeviceInfo.Name,
-            Ip = GetLocalIpAddress(),
-            Os = $"{DeviceInfo.Platform.ToString()} ({DeviceInfo.Version})",
-        };
-
-        var result = Connection.InvokeAsync<Handshake>("InitializationConnection", handshake).Result;
-
-        return result;
-    }
-
-    private HubConnection? CreateConnection(string url)
-    {
         try
         {
-            return new HubConnectionBuilder()
-                .WithUrl(url)
+            if (IsConnected() && _connectedHost == host)
+                return true;
+
+            // Старое соединение (в любом состоянии) закрываем, чтобы не висело два подключения
+            await DisconnectInternalAsync();
+
+            var connection = new HubConnectionBuilder()
+                .WithUrl(hostUrl)
                 .WithServerTimeout(TimeSpan.FromSeconds(30))
                 .WithAutomaticReconnect()
                 .Build();
+
+            // Сразу запоминаем, чтобы при ошибке ниже DisconnectInternalAsync закрыл и это соединение
+            _connection = connection;
+
+            RegisterEndPoints(connection);
+
+            Handshake? handshake;
+
+            using (var cts = new CancellationTokenSource(ConnectTimeout))
+            {
+                await connection.StartAsync(cts.Token);
+            }
+
+            using (var cts = new CancellationTokenSource(ConnectTimeout))
+            {
+                handshake = await connection.InvokeAsync<Handshake>(
+                    "InitializationConnection", CreateDeviceInfo(), cts.Token);
+            }
+
+            _connectedHost = host;
+
+            if (handshake != null)
+                _connectionHistoryService.AddOrUpdate(handshake.DeviceName, handshake.EndPoint);
+
+            return true;
         }
         catch (Exception e)
         {
-            return null;
+            Console.WriteLine(e);
+
+            await DisconnectInternalAsync();
+            return false;
+        }
+        finally
+        {
+            _connectLock.Release();
         }
     }
 
-    private void RegisterEndPoints()
+    public async Task DisconnectAsync()
     {
-        Connection.On("GetInfo", [typeof(Handshake)], parameters =>
+        await _connectLock.WaitAsync();
+
+        try
         {
-            var handshake = (Handshake)parameters.First();
+            await DisconnectInternalAsync();
+        }
+        finally
+        {
+            _connectLock.Release();
+        }
+    }
 
-            _connectionHistoryService.HistoryItems.Add(new HistoryItem
-            {
-                DateLastConnected = DateTime.Now,
-                Id = Guid.NewGuid(),
-                HostName = handshake.DeviceName,
-                EndPoint = handshake.EndPoint,
-            });
+    public Task<List<InstructionResult>> SendCommandAsync(InstructionInfo command)
+    {
+        return SendCommandsAsync(new List<InstructionInfo> { command });
+    }
 
-            return Task.FromResult(new DeviceInfoHandshake()
-            {
-                Ip = GetLocalIpAddress(),
-                Os = $"{DeviceInfo.Platform.ToString()} ({DeviceInfo.Version})",
-                DeviceName = DeviceInfo.Name
-            });
+    public async Task<List<InstructionResult>> SendCommandsAsync(List<InstructionInfo> commands)
+    {
+        var connection = _connection ?? throw new InvalidOperationException("Нет подключения к хосту");
+
+        return await connection.InvokeAsync<List<InstructionResult>>("Command", commands);
+    }
+
+    private async Task DisconnectInternalAsync()
+    {
+        var connection = _connection;
+
+        _connection = null;
+        _connectedHost = null;
+
+        if (connection == null)
+            return;
+
+        try
+        {
+            await connection.DisposeAsync();
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e);
+        }
+    }
+
+    private void RegisterEndPoints(HubConnection connection)
+    {
+        connection.On("GetInfo", [typeof(Handshake)], parameters =>
+        {
+            if (parameters.FirstOrDefault() is Handshake handshake)
+                _connectionHistoryService.AddOrUpdate(handshake.DeviceName, handshake.EndPoint);
+
+            return Task.FromResult(CreateDeviceInfo());
         });
+    }
+
+    private static DeviceInfoHandshake CreateDeviceInfo()
+    {
+        return new DeviceInfoHandshake
+        {
+            DeviceName = DeviceInfo.Name,
+            Ip = GetLocalIpAddress(),
+            Os = $"{DeviceInfo.Platform} ({DeviceInfo.Version})",
+        };
     }
 
     private static string GetLocalIpAddress()
     {
         foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
         {
-            if (networkInterface.OperationalStatus == OperationalStatus.Up)
+            if (networkInterface.OperationalStatus != OperationalStatus.Up)
+                continue;
+
+            foreach (var address in networkInterface.GetIPProperties().UnicastAddresses)
             {
-                var ipProperties = networkInterface.GetIPProperties();
-                foreach (var address in ipProperties.UnicastAddresses)
-                {
-                    if (address.Address.AddressFamily == AddressFamily.InterNetwork)
-                    {
-                        return address.Address.ToString();
-                    }
-                }
+                if (address.Address.AddressFamily == AddressFamily.InterNetwork)
+                    return address.Address.ToString();
             }
         }
+
         return "Неизвестен";
     }
 
-    private bool Initialize(string host)
-    {
-        try
-        {
-            var connection = CreateConnection(host);
-
-            if (connection == null)
-                return false;
-
-            Connection = connection;
-
-            RegisterEndPoints();
-            Task.Run(async () => await Connection.StartAsync());
-
-            using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
-            {
-                while (Connection.State is HubConnectionState.Connecting or HubConnectionState.Disconnected)
-                {
-                    if (cts.Token.IsCancellationRequested)
-                        break;
-
-                    Task.Delay(500, cts.Token).Wait();
-                }
-            }
-
-            return Connection.State == HubConnectionState.Connected;
-        }
-        catch (Exception ex)
-        {
-            return false;
-        }
-    }
-
-    public bool IsConnected()
-    {
-        return Connection?.State == HubConnectionState.Connected;
-    }
-
-    public async Task<List<InstructionResult>> SendCommandAsync(InstructionInfo command)
-    {
-        var result = await Connection.InvokeAsync<List<InstructionResult>>("Command", new List<InstructionInfo>()
-        {
-            command
-        });
-
-        return result;
-    }
-
-    public async Task<List<InstructionResult>> SendCommandsAsync(List<InstructionInfo> commands)
-    {
-        var result = await Connection.InvokeAsync<List<InstructionResult>>("Command", commands);
-
-        return result;
-    }
-
-    public List<InstructionResult> SendCommands(List<InstructionInfo> commands)
-    {
-        var result = Connection.InvokeAsync<List<InstructionResult>>("Command", commands).Result;
-
-        return result;
-    }
-
-    public void RestartConnection()
-    {
-        Dispose();
-
-        _hubConnection = null;
-
-        TryStartConnection();
-
-        Connection.StartAsync();
-    }
-
-    public void ClearConnection()
-    {
-        Dispose();
-
-        _hubConnection = null;
-    }
-
-
     public void Dispose()
     {
-        Connection?.DisposeAsync();
+        _ = DisconnectAsync();
     }
 }

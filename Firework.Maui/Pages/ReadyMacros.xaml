@@ -7,7 +7,6 @@
              x:Class="Firework.Maui.Pages.ReadyMacros">
     <ContentPage.Content>
         <StackLayout Style="{StaticResource StackLayoutStyle}">
-            <components:MenuComponent/>
             <Label x:Name="ErrorLabel" Style="{StaticResource MainTextStyle}" HorizontalOptions="Center"
                    VerticalOptions="Center" VerticalTextAlignment="Center" />
             <CollectionView x:Name="ListInstructions" SelectionChanged="OnItemSelected" HorizontalOptions="Center"

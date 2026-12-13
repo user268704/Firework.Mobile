@@ -18,21 +18,53 @@ public class ConnectionHistoryPreferencesService : IConnectionHistoryService, ID
 
     public ObservableCollection<HistoryItem> HistoryItems { get; }
 
-    private ObservableCollection<HistoryItem> LoadHistoryFromPreferences()
+    public void AddOrUpdate(string hostName, string endPoint)
+    {
+        if (string.IsNullOrEmpty(endPoint))
+            return;
+
+        // Коллекция привязана к UI, поэтому меняем её только в главном потоке
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            var existing = HistoryItems.FirstOrDefault(h => h.EndPoint == endPoint);
+
+            if (existing != null)
+                HistoryItems.Remove(existing);
+
+            HistoryItems.Insert(0, new HistoryItem
+            {
+                Id = existing?.Id ?? Guid.NewGuid(),
+                HostName = hostName,
+                EndPoint = endPoint,
+                DateLastConnected = DateTime.Now
+            });
+        });
+    }
+
+    private static ObservableCollection<HistoryItem> LoadHistoryFromPreferences()
     {
         var itemsJson = Preferences.Get(PreferencesDefault.HISTORY_CONNECTION, "");
 
         if (string.IsNullOrEmpty(itemsJson))
             return new();
 
-        var result = JsonSerializer.Deserialize<List<HistoryItem>>(itemsJson);
+        try
+        {
+            var result = JsonSerializer.Deserialize<List<HistoryItem>>(itemsJson);
 
-        return new ObservableCollection<HistoryItem>(result);
+            return new ObservableCollection<HistoryItem>(result ?? new List<HistoryItem>());
+        }
+        catch (JsonException)
+        {
+            // Повреждённая история не должна ронять приложение на старте
+            Preferences.Remove(PreferencesDefault.HISTORY_CONNECTION);
+            return new();
+        }
     }
 
-    private void UpdateHistoryInPreferences(object? sender, NotifyCollectionChangedEventArgs notifyCollectionChangedEventArgs)
+    private void UpdateHistoryInPreferences(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        string jsonHistory = JsonSerializer.Serialize(notifyCollectionChangedEventArgs.NewItems);
+        string jsonHistory = JsonSerializer.Serialize(HistoryItems.ToList());
 
         Preferences.Set(PreferencesDefault.HISTORY_CONNECTION, jsonHistory);
     }

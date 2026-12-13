@@ -13,11 +13,4 @@ public partial class ParametersEditPage : ContentPage
         ViewModel = viewModel;
         BindingContext = ViewModel;
     }
-
-    protected override bool OnBackButtonPressed()
-    {
-        Navigation.PopAsync();
-
-        return base.OnBackButtonPressed();
-    }
 }

@@ -1,53 +1,58 @@
-﻿using Firework.Maui.Network;
-using Firework.Maui.Pages;
+﻿using Firework.Maui.Pages;
 using Firework.Maui.Settings;
-using Firework.Maui.ViewModels;
-using Firework.Mobile.Abstraction.Network;
 
 namespace Firework.Maui;
 
 public partial class App : Application
 {
-    private readonly IConnectionService _connectionService;
     private readonly IServiceProvider _serviceProvider;
 
-    public App(IConnectionService connectionService, IServiceProvider serviceProvider)
+    public App(IServiceProvider serviceProvider)
     {
-        _connectionService = connectionService;
         _serviceProvider = serviceProvider;
         InitializeComponent();
 
         MainPage = GetMainPage();
     }
 
-
     protected override void OnStart()
     {
+        MigrateThemeKey();
+
         var theme = Preferences.Get(PreferencesDefault.THEME, "light");
 
-        Current.UserAppTheme = Enum.Parse<AppTheme>(theme, true);
+        Current.UserAppTheme = Enum.TryParse<AppTheme>(theme, true, out var appTheme)
+            ? appTheme
+            : AppTheme.Light;
 
-
-        Preferences.Set(PreferencesDefault.DEFAULT_PORT, 5062);
-        //Preferences.Set(PreferencesDefault.DEFAULT_TIMEOUT, 10);
-
+        Preferences.Set(PreferencesDefault.DEFAULT_PORT, 5000);
 
         base.OnStart();
     }
 
     private Page GetMainPage()
     {
-        // TODO: Подумать о том что бы убрать это, loadingpage как будто вообще лишнее
-        if (!string.IsNullOrEmpty(Preferences.Get(PreferencesDefault.HOST, String.Empty)) 
-            && _connectionService.TryStartConnection())
+        // Если хост уже сохранён — LoadingPage сама подключится (асинхронно, с повтором/сменой хоста)
+        if (!string.IsNullOrEmpty(Preferences.Get(PreferencesDefault.HOST, string.Empty)))
+            return _serviceProvider.GetRequiredService<LoadingPage>();
+
+        return _serviceProvider.GetRequiredService<ConnectionPage>();
+    }
+
+    /// <summary>
+    /// Раньше тема сохранялась под ключом "Theme", а читалась по "theme".
+    /// Переносим старое значение, чтобы у пользователей не сбросился выбор.
+    /// </summary>
+    private static void MigrateThemeKey()
+    {
+        const string legacyThemeKey = "Theme";
+
+        if (Preferences.ContainsKey(legacyThemeKey))
         {
-            var loadViewModel = _serviceProvider.GetRequiredService<LoadingPageViewModel>();
+            if (!Preferences.ContainsKey(PreferencesDefault.THEME))
+                Preferences.Set(PreferencesDefault.THEME, Preferences.Get(legacyThemeKey, "light"));
 
-            return new LoadingPage(loadViewModel);
+            Preferences.Remove(legacyThemeKey);
         }
-
-        var connectViewModel = _serviceProvider.GetRequiredService<ConnectionPageViewModel>();
-
-        return new ConnectionPage(connectViewModel);
     }
 }

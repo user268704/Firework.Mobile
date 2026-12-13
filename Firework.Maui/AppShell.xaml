@@ -6,12 +6,28 @@
     xmlns:pages="clr-namespace:Firework.Maui.Pages"
     xmlns:instructionEditor="clr-namespace:Firework.Maui.Pages.InstructionEditor"
     FlyoutBehavior="Disabled"
+
+    TabBarUnselectedColor="{AppThemeBinding Dark={StaticResource LightTabBarUnselectedColor}, Light={StaticResource LightTabBarUnselectedColor}}"
+    TabBarForegroundColor="{AppThemeBinding Dark={StaticResource DarkTabBarSelectedColor}, Light={StaticResource LightTabBarSelectedColor}}"
+    TabBarTitleColor="{AppThemeBinding Dark={StaticResource AccentColor}, Light={StaticResource AccentColor}}"
     BackgroundColor="{AppThemeBinding Dark={StaticResource DarkBackgroundColor}, Light={StaticResource LightBackgroundColor}}">
 
-    <ShellContent Route="MainPage" ContentTemplate="{DataTemplate pages:MainPage}" />
-    <ShellContent Route="Settings" ContentTemplate="{DataTemplate pages:SettingsPage}" />
+    <TabBar CurrentItem="{x:Reference MainPage}">
+        <Tab Title="Команды" Icon="Resources/Images/Svg/MenuIcons/touch_app_24dp.svg">
+            <ShellContent Route="CommandEditor" ContentTemplate="{DataTemplate instructionEditor:CreateCommandPage}"/>
+        </Tab>
+        <Tab Title="Home" Icon="Resources/Images/Svg/MenuIcons/home_24dp.svg">
+            <ShellContent x:Name="MainPage" Route="MainPage" ContentTemplate="{DataTemplate pages:MainPage}" />
+        </Tab>
+        <Tab Title="Настройки" Icon="Resources/Images/Svg/MenuIcons/settings_24dp.svg">
+            <ShellContent Route="Settings" ContentTemplate="{DataTemplate pages:SettingsPage}" />
+        </Tab>
+    </TabBar>
+
+    <!--
     <ShellContent Route="Simulator" ContentTemplate="{DataTemplate pages:SimulatorPage}" />
     <ShellContent Route="ReadyMacros" ContentTemplate="{DataTemplate pages:ReadyMacros}" />
-    <ShellContent Route="CommandEditor" ContentTemplate="{DataTemplate instructionEditor:CreateCommandPage}"/>
     <ShellContent Route="ParametersEditor" ContentTemplate="{DataTemplate instructionEditor:ParametersEditPage}"/>
+    <ShellContent Route="CommandEditor" ContentTemplate="{DataTemplate instructionEditor:CreateCommandPage}"/>-->
+
 </Shell>

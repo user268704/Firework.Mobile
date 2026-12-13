@@ -2,6 +2,7 @@
 using CommunityToolkit.Mvvm.Messaging;
 using Firework.Maui.Messages;
 using Firework.Maui.Pages;
+using Firework.Maui.Settings;
 using Firework.Mobile.Abstraction.Network;
 
 namespace Firework.Maui.ViewModels;
@@ -11,101 +12,91 @@ public class LoadingPageViewModel
     private readonly IConnectionService _connectionService;
     private readonly IServiceProvider _serviceProvider;
 
-
     public LoadingPageViewModel(IConnectionService connectionService, IServiceProvider serviceProvider)
     {
-
         _connectionService = connectionService;
         _serviceProvider = serviceProvider;
-
-        NetworkChange.NetworkAvailabilityChanged += NetworkChangeHandler;
     }
 
-    public void StartConnection()
+    public async Task StartConnectionAsync()
     {
-        bool connectResult;
-
-        if (!CheckNetworkAvailable())
+        try
         {
-            var result = WeakReferenceMessenger.Default.Send(new ShowDisplayAlertMessage()
-            {
-                Title = "Ошибка",
-                Message = "Отсутсвует подключение к сети",
-                Ok = "Повторить",
-                Cancel = "Отмена"
-            });
-
-            if (result.Response)
-            {
-                StartConnection();
-                return;
-            }
-
-            connectResult = false;
+            await ConnectLoopAsync();
         }
-        else
+        catch (Exception e)
         {
-            connectResult = _connectionService.TryStartConnection();
-        }
-
-        if (connectResult)
-            ToMainPage();
-        else
-        {
-            var result = WeakReferenceMessenger.Default.Send(new ShowDisplayAlertMessage
-            {
-                Title = "Ошибка",
-                Message = "Не удалось подключиться к хосту",
-                Ok = "Повторить",
-                Cancel = "Сменить хост"
-            });
-
-            if (result.Response)
-            {
-                StartConnection();
-                return;
-            }
-
+            // Что бы ни случилось — не оставляем пользователя на бесконечной загрузке
+            Console.WriteLine(e);
             ToConnectionPage();
         }
     }
 
-    private bool CheckNetworkAvailable()
+    private async Task ConnectLoopAsync()
     {
-        return NetworkInterface.GetIsNetworkAvailable();
-    }
-
-    private void NetworkChangeHandler(object sender, NetworkAvailabilityEventArgs e)
-    {
-        CheckNetworkAvailable();
-    }
-
-    private void ToMainPage()
-    {
-        Dispose();
-
-        MainThread.InvokeOnMainThreadAsync(() =>
+        while (true)
         {
-            Application.Current.MainPage = new AppShell();
+            if (!NetworkInterface.GetIsNetworkAvailable())
+            {
+                bool retry = await AskUserAsync("Отсутствует подключение к сети", "Отмена");
+
+                if (retry)
+                    continue;
+
+                ToConnectionPage();
+                return;
+            }
+
+            var host = Preferences.Get(PreferencesDefault.HOST, string.Empty);
+
+            if (await _connectionService.TryStartConnectionAsync(host))
+            {
+                ToMainPage();
+                return;
+            }
+
+            if (!await AskUserAsync("Не удалось подключиться к хосту", "Сменить хост"))
+            {
+                ToConnectionPage();
+                return;
+            }
+        }
+    }
+
+    /// <returns>true — пользователь выбрал «Повторить»</returns>
+    private static async Task<bool> AskUserAsync(string message, string cancel)
+    {
+        var request = new ShowDisplayAlertMessage
+        {
+            Title = "Ошибка",
+            Message = message,
+            Ok = "Повторить",
+            Cancel = cancel
+        };
+
+        // Send возвращает сам запрос (он awaitable); ответ ждём ниже, после проверки, что подписчик был
+        _ = WeakReferenceMessenger.Default.Send(request);
+
+        // Страница не подписана (например, уже закрыта) — считаем, что повторять не нужно
+        if (!request.HasReceivedResponse)
+            return false;
+
+        return await request.Response;
+    }
+
+    private static void ToMainPage()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            Application.Current!.MainPage = new AppShell();
         });
     }
 
     private void ToConnectionPage()
     {
-        Dispose();
-
-        MainThread.InvokeOnMainThreadAsync(() =>
+        MainThread.BeginInvokeOnMainThread(() =>
         {
-            var connectionPage = _serviceProvider.GetRequiredService<ConnectionPage>();
-
-            Application.Current.MainPage = connectionPage;
+            Application.Current!.MainPage = _serviceProvider.GetRequiredService<ConnectionPage>();
         });
     }
-
-    public void Dispose()
-    {
-        NetworkChange.NetworkAvailabilityChanged -= NetworkChangeHandler;
-    }
-
-
 }

@@ -160,11 +160,16 @@ public class InstructionService : IInstructionService
         instruction = instruction.Remove(0, instruction.IndexOf('(') + 1);
         instruction = instruction[..instruction.LastIndexOf(')')];
 
-        var parameters = instruction.Split(',', StringSplitOptions.TrimEntries).ToList();
+        // RemoveEmptyEntries: для "service>action()" не создаём пустой параметр
+        var parameters = instruction.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         foreach (var parameter in parameters)
         {
-            var item = parameter.Split(':');
-            result.Add(new ActionParameterInfo(item.Last() == item.First() ? null : item.First().Trim(), item.Last().Trim()));
+            // Делим только по первому ':', чтобы значение могло само содержать ':'
+            var item = parameter.Split(':', 2, StringSplitOptions.TrimEntries);
+
+            result.Add(item.Length == 1
+                ? new ActionParameterInfo(null, item[0])
+                : new ActionParameterInfo(item[0], item[1]));
         }
 
         return result;

@@ -1,5 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using System.Text.Json;
+using Firework.Maui.Settings;
 using Firework.Mobile.Models.Models.Instructions;
 
 namespace Firework.Maui.Pages;
@@ -24,15 +25,21 @@ public partial class ReadyMacros : ContentPage
 
     private ObservableCollection<InstructionInfo> Instructions { get; }
 
-    private List<InstructionInfo> GetMacros()
+    private static List<InstructionInfo> GetMacros()
     {
-        var instructions = new List<InstructionInfo>();
-        var instrs = Preferences.Get("savedInstructions", String.Empty);
+        var instrs = Preferences.Get(PreferencesDefault.SAVED_INSTRUCTIONS, string.Empty);
 
         if (string.IsNullOrEmpty(instrs))
-            instructions = JsonSerializer.Deserialize<List<InstructionInfo>>(instrs) ??
-                           new List<InstructionInfo>();
-        return instructions;
+            return new List<InstructionInfo>();
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<InstructionInfo>>(instrs) ?? new List<InstructionInfo>();
+        }
+        catch (JsonException)
+        {
+            return new List<InstructionInfo>();
+        }
     }
 
     private void OnItemSelected(object sender, SelectionChangedEventArgs e)

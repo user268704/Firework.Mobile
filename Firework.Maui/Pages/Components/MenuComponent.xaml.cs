@@ -1,12 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using CommunityToolkit.Maui.Views;
+﻿using CommunityToolkit.Maui.Views;
 using Firework.Maui.Extensions;
 using Firework.Maui.Pages.Popup;
-using Firework.Mobile.Models.Models.UI;
 
 namespace Firework.Maui.Pages.Components;
 
@@ -16,40 +10,16 @@ public partial class MenuComponent : ContentView
     {
         InitializeComponent();
     }
-    
+
     private void OpenPopupMenu(object sender, EventArgs e)
     {
         var parent = this.GetParentPage();
-        
-        parent.ShowPopup(new MenuPopup(new List<MenuPopupItem>
-        {
-            new()
-            {
-                Title = "Главная страница",
-                Alt = null,
-                Value = "MainPage"
-            },
-            new()
-            {
-                Title = "Настройки",
-                Alt = null,
-                Value = "Settings"
-            },
-            new()
-            {
-                Title = "Эмулятор пользователя",
-                Alt = null,
-                Value = "Simulator"
-            },
-            new()
-            {
-                Title = "Редактор комманд",
-                Alt = null,
-                Value = "CommandEditor"
-            }
-        }));
-        
-        //_popupService.ShowPopup<>();   
-    }
+        var services = Handler?.MauiContext?.Services;
 
+        if (parent == null || services == null)
+            return;
+
+        // Попап Transient: после закрытия его нельзя показать повторно, поэтому каждый раз новый
+        parent.ShowPopup(services.GetRequiredService<MenuPopup>());
+    }
 }
